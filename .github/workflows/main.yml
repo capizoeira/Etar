@@ -1,0 +1,90 @@
+name: Build Etar APK
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Baixar repositorio
+        uses: actions/checkout@v4
+
+      - name: Extrair arquivo
+        run: |
+          mkdir -p temp fonte
+          shopt -s nullglob
+          ARQUIVOS=(*.001 *.7z *.zip *.rar *.tar.xz *.tar.gz)
+
+          if [ ${#ARQUIVOS[@]} -eq 0 ]; then
+            echo "Erro: nenhum arquivo compactado encontrado na raiz."
+            ls -la
+            exit 1
+          fi
+
+          sudo apt-get update -y && sudo apt-get install -y p7zip-full unrar
+
+          for f in "${ARQUIVOS[@]}"; do
+            echo "A extrair $f..."
+            case "$f" in
+              *.001|*.7z) 7z x -y "$f" -otemp ;;
+              *.zip) unzip -qo "$f" -d temp ;;
+              *.rar) unrar x -o+ "$f" temp/ ;;
+              *.tar.xz) tar -xf "$f" -C temp ;;
+              *.tar.gz) tar -xzf "$f" -C temp ;;
+            esac
+          done
+
+          for z in temp/*.zip; do
+            unzip -qo "$z" -d fonte
+          done
+
+          for s in temp/*.7z; do
+            7z x -y "$s" -ofonte
+          done
+
+          cp -rn temp/* fonte/ 2>/dev/null || true
+
+          if [ -z "$(ls -A fonte 2>/dev/null)" ]; then
+            echo "Erro: a pasta fonte ficou vazia apos a extracao."
+            exit 1
+          fi
+
+      - name: Configurar Java 17
+        uses: actions/setup-java@v5
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Compilar APK
+        run: |
+          ARQ_GRADLEW=$(find fonte -name 'gradlew' | head -n 1)
+          ARQ_GRADLE=$(find fonte -name 'build.gradle' -o -name 'build.gradle.kts' | head -n 1)
+
+          if [ -n "$ARQ_GRADLEW" ]; then
+            PASTA=$(dirname "$ARQ_GRADLEW")
+            echo "A usar gradlew em: $PASTA"
+            cd "$PASTA"
+            chmod +x ./gradlew
+            ./gradlew assembleDebug --stacktrace
+          elif [ -n "$ARQ_GRADLE" ]; then
+            PASTA=$(dirname "$ARQ_GRADLE")
+            echo "A usar gradle do sistema em: $PASTA"
+            sudo apt-get update -y && sudo apt-get install -y gradle
+            cd "$PASTA"
+            gradle assembleDebug --stacktrace
+          else
+            echo "Nenhum projeto Gradle encontrado dentro de fonte."
+            find fonte -maxdepth 4
+            exit 1
+          fi
+
+      - name: Salvar APK para download
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: etar-debug-apk
+          path: "**/build/outputs/apk/**/*.apk"
