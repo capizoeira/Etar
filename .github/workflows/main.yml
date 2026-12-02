@@ -59,11 +59,18 @@ jobs:
           java-version: '17'
           distribution: 'temurin'
 
-      - name: Configurar Android SDK
-        uses: android-actions/setup-android@v3
-
       - name: Compilar APK
         run: |
+          export ANDROID_HOME="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          export ANDROID_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          export ANDROID_SDK_ROOT="$ANDROID_HOME"
+
+          if [ -d "$ANDROID_HOME/cmdline-tools/latest/bin" ]; then
+            yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null 2>&1 || true
+          elif [ -x "$(command -v sdkmanager)" ]; then
+            yes | sdkmanager --licenses >/dev/null 2>&1 || true
+          fi
+
           ARQ_GRADLEW=$(find fonte -name 'gradlew' | head -n 1)
           ARQ_GRADLE=$(find fonte -name 'build.gradle' -o -name 'build.gradle.kts' | head -n 1)
 
@@ -72,11 +79,7 @@ jobs:
             echo "A usar gradlew em: $PASTA"
             cd "$PASTA"
             chmod +x ./gradlew
-            ./gradlew assembleDebug --console=plain || {
-              echo "=== RESUMO DO ERRO ==="
-              grep -E "(FAILURE:|> Task .* FAILED|error:|Exception:)" -n /tmp/gradle.log 2>/dev/null || true
-              exit 1
-            }
+            ./gradlew assembleDebug --console=plain
           elif [ -n "$ARQ_GRADLE" ]; then
             PASTA=$(dirname "$ARQ_GRADLE")
             echo "A usar gradle do sistema em: $PASTA"
