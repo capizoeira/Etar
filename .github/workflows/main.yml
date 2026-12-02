@@ -61,8 +61,7 @@ jobs:
 
       - name: Compilar APK
         run: |
-          export ANDROID_HOME="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
-          export ANDROID_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          export ANDROID_HOME="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
           export ANDROID_SDK_ROOT="$ANDROID_HOME"
 
           if [ -d "$ANDROID_HOME/cmdline-tools/latest/bin" ]; then
@@ -79,13 +78,23 @@ jobs:
             echo "A usar gradlew em: $PASTA"
             cd "$PASTA"
             chmod +x ./gradlew
-            ./gradlew assembleDebug --console=plain
+            set -o pipefail
+            ./gradlew assembleDebug --console=plain 2>&1 | tee /tmp/build.log || {
+              echo "=== ERROS ENCONTRADOS ==="
+              grep -E "(FAILURE:|> Task .* FAILED|error:|Exception:)" /tmp/build.log | tail -n 30 || true
+              exit 1
+            }
           elif [ -n "$ARQ_GRADLE" ]; then
             PASTA=$(dirname "$ARQ_GRADLE")
             echo "A usar gradle do sistema em: $PASTA"
             sudo apt-get update -y && sudo apt-get install -y gradle
             cd "$PASTA"
-            gradle assembleDebug --console=plain
+            set -o pipefail
+            gradle assembleDebug --console=plain 2>&1 | tee /tmp/build.log || {
+              echo "=== ERROS ENCONTRADOS ==="
+              grep -E "(FAILURE:|> Task .* FAILED|error:|Exception:)" /tmp/build.log | tail -n 30 || true
+              exit 1
+            }
           else
             echo "Nenhum projeto Gradle encontrado dentro de fonte."
             find fonte -maxdepth 4
