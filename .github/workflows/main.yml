@@ -1,4 +1,4 @@
-name: Build Etar APK
+name: Build APK
 
 on:
   push:
@@ -59,6 +59,9 @@ jobs:
           java-version: '17'
           distribution: 'temurin'
 
+      - name: Configurar Android SDK
+        uses: android-actions/setup-android@v3
+
       - name: Compilar APK
         run: |
           ARQ_GRADLEW=$(find fonte -name 'gradlew' | head -n 1)
@@ -69,13 +72,17 @@ jobs:
             echo "A usar gradlew em: $PASTA"
             cd "$PASTA"
             chmod +x ./gradlew
-            ./gradlew assembleDebug --stacktrace
+            ./gradlew assembleDebug --console=plain || {
+              echo "=== RESUMO DO ERRO ==="
+              grep -E "(FAILURE:|> Task .* FAILED|error:|Exception:)" -n /tmp/gradle.log 2>/dev/null || true
+              exit 1
+            }
           elif [ -n "$ARQ_GRADLE" ]; then
             PASTA=$(dirname "$ARQ_GRADLE")
             echo "A usar gradle do sistema em: $PASTA"
             sudo apt-get update -y && sudo apt-get install -y gradle
             cd "$PASTA"
-            gradle assembleDebug --stacktrace
+            gradle assembleDebug --console=plain
           else
             echo "Nenhum projeto Gradle encontrado dentro de fonte."
             find fonte -maxdepth 4
@@ -86,5 +93,5 @@ jobs:
         uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: etar-debug-apk
+          name: app-debug-apk
           path: "**/build/outputs/apk/**/*.apk"
